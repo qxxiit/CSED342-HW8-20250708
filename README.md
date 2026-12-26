@@ -139,8 +139,26 @@ Keep the optional model within 5M parameters and use the same dataset and evalua
 
 | Method / change (optional) | Validation PPL ↓ | Parameters |
 | :--- | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] |
-| Your experiment | [TODO] | [TODO] |
+| Baseline (Problem 2) | 8.1726 | 4,902,400 |
+| A. No dropout | 7.5180 | 4,902,400 |
+| B. 4 heads | 8.1398 | 4,902,400 |
+| B. 16 heads | 8.1498 | 4,902,400 |
+| B. 32 heads | 8.2264 | 4,902,400 |
+| C. 10k, dropout 0 | 5.6967 | 4,902,400 |
+| C. 10k, dropout 0.1 | 6.0465 | 4,902,400 |
+| C. 20k, dropout 0 | 4.8422 | 4,902,400 |
+| C. 20k, dropout 0.1 | 4.9994 | 4,902,400 |
+| D. Sinusoidal | 8.0745 | 4,869,632 |
+| D. RoPE | 6.9902 | 4,869,632 |
+
+### Reproducing the best configuration
+
+```bash
+DROPOUT=0 P3_POSITION=learned python train.py --module model_refined --steps 20000 --out runs/reproduce_best --device mps
+python evaluate.py --module model_refined --checkpoint runs/reproduce_best/best.pt --split val --device mps
+```
+
+Best checkpoint: [best.pt](runs/C_steps20000_drop0/best.pt)
 
 Add rows as needed if you attempt this problem; otherwise, you may omit this table. Make a separate, meaningful commit for each improvement or experiment, and push your changes to GitHub as you work.
 
