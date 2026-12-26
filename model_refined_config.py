@@ -11,3 +11,4 @@ class GPTConfig:
     n_head: int = 8
     n_embd: int = 256
     dropout: float = float(os.getenv("DROPOUT", "0.1"))
+    position: str = os.getenv("P3_POSITION", "learned")

@@ -22,6 +22,14 @@ def get_batch(data, batch_size, block_size, device="cpu", generator=None):
     return x, y
 
 
+def position_angles(length, width):
+    """Angle at position t for adjacent channel pair i: t / 10000**(2i/width)."""
+    if width % 2:
+        raise ValueError("Positional encoding requires an even width")
+    inv_freq = 10000.0 ** (-torch.arange(0, width, 2, dtype=torch.float32) / width)
+    return torch.outer(torch.arange(length, dtype=torch.float32), inv_freq)
+
+
 class CausalSelfAttention(nn.Module):
     def __init__(self, config):
         super().__init__()
@@ -115,6 +123,16 @@ class GPT(nn.Module):
             if name.endswith("c_proj.weight"):
                 nn.init.normal_(parameter, mean=0.0, std=0.02 / math.sqrt(2 * config.n_layer))
 
+        # Initialize in baseline order so shared weights match at the same seed.
+        if config.position == "sinusoidal":
+            del self.wpe
+            angles = position_angles(config.block_size, config.n_embd)
+            pe = torch.stack((angles.sin(), angles.cos()), dim=-1).flatten(-2)
+            # Match the initial RMS of the learned positions (std 0.02).
+            self.register_buffer("fixed_pe", pe * (0.02 * math.sqrt(2)), persistent=False)
+        elif config.position != "learned":
+            raise ValueError(f"Unknown position mode: {config.position}")
+
     @staticmethod
     def _init_weights(module):
         if isinstance(module, (nn.Linear, nn.Embedding)):
@@ -127,16 +145,12 @@ class GPT(nn.Module):
 
     def forward(self, idx):
         """2c: Predict next-token logits of shape (B, T, V), where V=512."""
-        positions = torch.arange(idx.shape[1], device=idx.device)
-        token_embeddings = self.wte(idx)
-        position_embeddings = self.wpe(positions)
-        # BEGIN_YOUR_CODE: 2c
-        # Inputs: token_embeddings, position_embeddings, self.drop,
-        # self.blocks, self.lm_head.
-        # Combine the embeddings, apply dropout, pass through the blocks,
-        # and obtain the raw vocabulary scores using the final linear layer.
-        # Output: return logits (B, T, V); do not apply softmax here.
-        x = self.drop(token_embeddings + position_embeddings)
+        x = self.wte(idx)
+        if self.config.position == "learned":
+            x = x + self.wpe(torch.arange(idx.size(1), device=idx.device))
+        elif self.config.position == "sinusoidal":
+            x = x + self.fixed_pe[:idx.size(1)]
+        x = self.drop(x)
         for f in self.blocks:
             x = f(x)
         return self.lm_head(x)
