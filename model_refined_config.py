@@ -9,4 +9,4 @@ class GPTConfig:
     n_layer: int = 6
     n_head: int = 8
     n_embd: int = 256
-    dropout: float = 0.1
+    dropout: float = 0.0
