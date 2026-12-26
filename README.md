@@ -16,7 +16,7 @@ Complete this table after training the baseline model (Problem 2). Include the s
 
 | Model | Validation PPL ↓ | Test PPL ↓ | Parameters |
 | :--- | ---: | ---: | ---: |
-| Baseline (Problem 2) | [8.173] | [8.020] | [4902400] |
+| Baseline (Problem 2) | 8.173 | 8.020 | 4,902,400 |
 
 **Commands Used**
 python train.py --out runs/baseline --device auto
