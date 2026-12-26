@@ -37,6 +37,11 @@ class CausalSelfAttention(nn.Module):
         self.n_embd = config.n_embd
         self.head_dim = config.n_embd // config.n_head
         self.block_size = config.block_size
+        self.use_rope = config.position == "rope"
+        if self.use_rope:
+            angles = position_angles(config.block_size, self.head_dim)
+            self.register_buffer("rope_cos", angles.cos(), persistent=False)
+            self.register_buffer("rope_sin", angles.sin(), persistent=False)
         self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd)
         self.c_proj = nn.Linear(config.n_embd, config.n_embd)
         self.attn_dropout = nn.Dropout(config.dropout)
@@ -48,6 +53,13 @@ class CausalSelfAttention(nn.Module):
             persistent=False,
         )
 
+    def rotate(self, x):
+        # (B, H, T, D/2) pairs broadcast against (T, D/2).
+        t = x.size(-2)
+        c, s = self.rope_cos[:t], self.rope_sin[:t]
+        a, b = x[..., ::2], x[..., 1::2]
+        return torch.stack((a * c - b * s, a * s + b * c), dim=-1).flatten(-2)
+
     def forward(self, x):
         """2a: Masked multi-head attention.
         Compute scaled dot-product attention for each head. Future tokens
@@ -58,6 +70,8 @@ class CausalSelfAttention(nn.Module):
         # Each of q, k, v has shape (B, number of heads, T, head size).
         q, k, v = [a.reshape(batch_size, length, self.n_head, self.head_dim)
                    .transpose(1, 2) for a in (q, k, v)]
+        if self.use_rope:
+            q, k = self.rotate(q), self.rotate(k)
         # True means the query may attend to the key position.
         mask = self.causal_mask[:, :, :length, :length]
         # BEGIN_YOUR_CODE: 2a
@@ -130,6 +144,8 @@ class GPT(nn.Module):
             pe = torch.stack((angles.sin(), angles.cos()), dim=-1).flatten(-2)
             # Match the initial RMS of the learned positions (std 0.02).
             self.register_buffer("fixed_pe", pe * (0.02 * math.sqrt(2)), persistent=False)
+        elif config.position == "rope":
+            del self.wpe  # Positions enter only through Q and K.
         elif config.position != "learned":
             raise ValueError(f"Unknown position mode: {config.position}")
 
